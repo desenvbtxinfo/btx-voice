@@ -30,6 +30,12 @@ jobs:
           git -C base checkout -q FETCH_HEAD
       - name: Aplicar BTX Voice
         run: python3 overlay/apply.py base
+      - name: Incluir o pacote em portugues
+        run: |
+          mkdir -p base/app/src/main/assets/packs
+          curl --fail --location --retry 4 --retry-delay 5 -o base/app/src/main/assets/packs/portuguese.zip \
+            https://github.com/The-unknown-Shadowman/PocketTTS-Android-Engine/releases/download/v0.5.5/PocketTTS-portuguese-FP32.zip
+          echo "4d1891c5acb5d9ecb6d1a8c3e5f2d57ee730b9408715d66ab1a3d640dedc30e9  base/app/src/main/assets/packs/portuguese.zip" | sha256sum --check
       - name: Compilar
         working-directory: base
         run: |

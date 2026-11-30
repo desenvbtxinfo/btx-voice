@@ -16,12 +16,13 @@ Esta pasta é a "receita" do APK. O GitHub baixa o código-base, aplica o BTX Vo
 Se aparecer um X vermelho, abra o passo que falhou, copie o erro e envie para o Claude.
 
 ## No celular
-1. Abra o `BTX-Voice.apk` e permita a instalação por essa fonte.
-2. Toque em **Baixar modelo** e depois em **Importar o ZIP do modelo** (não descompacte).
-3. Marque a autorização e grave de 5 a 15 segundos (ou importe um WAV).
-4. Digite o texto e toque em **Ouvir** ou **Salvar áudio**.
+1. Instale o `BTX-Voice.apk`. Na primeira abertura, aguarde "Português instalado" (não precisa baixar).
+2. **Estúdio:** escolha a voz, clone uma nova (com autorização), digite o texto e gere o áudio.
+3. **Scripts:** textos salvos para criar, editar e reutilizar.
+4. **Voices:** áudios gerados, para tocar, compartilhar, baixar, renomear e apagar.
+5. **Pacotes:** inglês, espanhol, italiano e alemão (cerca de 208 MB cada, precisa de internet).
 
-Depois de baixar o modelo, a geração funciona sem internet.
+Reserve cerca de 1 GB livre para instalar e preparar o app. Deixe pelo menos 700 MB para cada pacote novo.
 
 ## Bom saber
 - Este é um APK de teste (debug). Cada compilação usa uma assinatura nova: para atualizar,

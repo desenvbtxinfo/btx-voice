@@ -1,0 +1,11 @@
+<resources>
+    <style name="BtxTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/btx_background</item>
+        <item name="android:statusBarColor">@color/btx_background</item>
+        <item name="android:navigationBarColor">@color/btx_card</item>
+        <item name="android:colorAccent">@color/btx_accent</item>
+    </style>
+    <color name="btx_background">#0B1020</color>
+    <color name="btx_card">#151D35</color>
+    <color name="btx_accent">#22D3EE</color>
+</resources>
