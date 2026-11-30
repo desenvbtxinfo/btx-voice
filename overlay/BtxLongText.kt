@@ -7,7 +7,7 @@ import java.nio.ByteOrder
 
 /** Textos longos: o Android aceita cerca de 4.000 caracteres por pedido, entao dividimos em partes. */
 internal object LongText {
-    const val MAX_CHARS = 50_000
+    const val MAX_CHARS = 15_000
     const val CHUNK_CHARS = 1_500
 
     /** Corta de preferencia no fim de uma frase; depois em virgula; depois em espaco. */

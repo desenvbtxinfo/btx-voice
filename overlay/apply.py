@@ -74,8 +74,8 @@ replace(repo, "    fun deletePack(", '''    private fun keepUserVoices(installed
 
 gradle = root / "app/build.gradle.kts"
 replace(gradle, 'applicationId = "org.pockettts.android.engine"', 'applicationId = "com.btxvoice.app"')
-replace(gradle, 'versionCode = 27', 'versionCode = 29')
-replace(gradle, 'versionName = "0.5.6-rc2"', 'versionName = "1.2.0"')
+replace(gradle, 'versionCode = 27', 'versionCode = 30')
+replace(gradle, 'versionName = "0.5.6-rc2"', 'versionName = "1.2.1"')
 # O ZIP do portugues ja e comprimido; guardar sem recomprimir acelera a instalacao.
 replace(gradle, "    buildFeatures { buildConfig = true }\n",
         '    buildFeatures { buildConfig = true }\n    androidResources { noCompress += "zip" }\n')
