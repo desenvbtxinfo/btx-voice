@@ -24,6 +24,7 @@ import android.text.InputFilter
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.AdapterView
@@ -69,6 +70,10 @@ class BtxActivity : Activity() {
     private var busy = false
     private var activeId: String? = null
     private var pending: SavedAudio? = null
+    private var chunks: List<String> = emptyList()
+    private var chunkIndex = 0
+    private val chunkFiles = mutableListOf<File>()
+    private var joining = false
     private var player: MediaPlayer? = null
     private var playingId: String? = null
     private var exporting: String? = null
@@ -117,7 +122,7 @@ class BtxActivity : Activity() {
             .filter { it.name.startsWith(".import-") }
             .forEach { it.deleteRecursively() }
         cacheDir.listFiles().orEmpty()
-            .filter { it.name.startsWith("pacote-") }
+            .filter { it.name.startsWith("pacote-") || it.name.startsWith("parte-") }
             .forEach { it.delete() }
     }
 
@@ -159,7 +164,7 @@ class BtxActivity : Activity() {
         statusView.text = message
     }
 
-    private val idle get() = !busy && !recording && activeId == null && downloading == null
+    private val idle get() = !busy && !recording && !joining && activeId == null && downloading == null
 
     // ---------------------------------------------------------------- estudio
 
@@ -207,8 +212,9 @@ class BtxActivity : Activity() {
             add(label("Texto", 18f, bold = true), 0)
             if (draftTitle.isNotBlank()) add(label("Script: $draftTitle", 12f, Palette.accent))
             val counter = label("", 12f, Palette.muted).apply { gravity = Gravity.END }
-            val limit = TextToSpeech.getMaxSpeechInputLength()
+            val limit = LongText.MAX_CHARS
             val input = field("Digite o que a voz deve falar", draft, 6, limit)
+            scrollInside(input, 12)
             counter.text = "${draft.length} / $limit"
             input.addTextChangedListener(watcher {
                 draft = it
@@ -250,8 +256,9 @@ class BtxActivity : Activity() {
             page.card {
                 add(label(script.title, 17f, bold = true), 0)
                 add(label(date(script.updated), 12f, Palette.muted), 0)
-                add(label(script.text, 14f, Palette.muted).apply { maxLines = 3 })
-                row(button("Usar", Style.PRIMARY, activeId == null) {
+                add(label(script.text.take(300), 14f, Palette.muted).apply { maxLines = 3 })
+                add(label("${script.text.length} caracteres", 12f, Palette.muted), 0)
+                row(button("Usar", Style.PRIMARY, activeId == null && !joining) {
                     draft = script.text
                     draftTitle = script.title
                     tab = Tab.STUDIO
@@ -279,10 +286,14 @@ class BtxActivity : Activity() {
     private fun scriptDialog(script: Script?, title: String = "", text: String = "") {
         val box = dialogBox()
         val name = field("Título", script?.title ?: title, 1, 80)
-        val body = field("Texto", script?.text ?: text, 6, TextToSpeech.getMaxSpeechInputLength())
-        body.maxLines = 10
+        val body = field("Texto", script?.text ?: text, 6, LongText.MAX_CHARS)
+        scrollInside(body, 10)
+        val counter = label("${body.length()} / ${LongText.MAX_CHARS}", 12f, Palette.muted)
+            .apply { gravity = Gravity.END }
+        body.addTextChangedListener(watcher { counter.text = "${it.length} / ${LongText.MAX_CHARS}" })
         box.add(name)
         box.add(body)
+        box.add(counter, 2)
         val dialog = AlertDialog.Builder(this)
             .setTitle(if (script == null) "Novo script" else "Editar script")
             .setView(ScrollView(this).apply { addView(box) })
@@ -318,7 +329,7 @@ class BtxActivity : Activity() {
                 add(label(audio.title, 17f, bold = true), 0)
                 add(label("${audio.voice} · ${audio.language} · ${duration(store.file(audio))} · ${date(audio.created)}",
                     12f, Palette.muted), 0)
-                add(label(audio.text, 14f, Palette.muted).apply { maxLines = 2 })
+                add(label(audio.text.take(200), 14f, Palette.muted).apply { maxLines = 2 })
                 val playing = playingId == audio.id
                 row(button(if (playing) "Parar" else "Tocar", Style.PRIMARY, activeId == null) {
                     if (playing) stopPlayer() else play(audio)
@@ -691,45 +702,98 @@ class BtxActivity : Activity() {
             return
         }
         stopPlayer()
+        clearParts()
+        chunks = LongText.split(text, minOf(LongText.CHUNK_CHARS, TextToSpeech.getMaxSpeechInputLength()))
+        chunkIndex = 0
         val id = UUID.randomUUID().toString()
         activeId = id
         pending = if (!keep) null else SavedAudio(id, draftTitle.ifBlank { shortTitle(text) }, text,
             voice.displayName, languageName(pack), System.currentTimeMillis(), "$id.wav")
         keepScreenOn(true)
-        say("Gerando voz… a primeira vez pode demorar.")
+        say(progressMessage())
         render()
-        val audio = pending
-        val result = if (audio == null) client.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), id)
-            else client.synthesizeToFile(text, Bundle(), store.file(audio), id)
+        sendChunk()
+    }
+
+    private fun progressMessage() =
+        if (chunks.size <= 1) "Gerando voz… a primeira vez pode demorar."
+        else "Gerando parte ${chunkIndex + 1} de ${chunks.size}. Mantenha o app aberto."
+
+    private fun utterance(run: String, index: Int) = "$run:$index"
+
+    /** Pede ao motor a parte atual. A proxima so e enviada quando esta terminar. */
+    private fun sendChunk() {
+        val client = tts ?: return
+        val run = activeId ?: return
+        val id = utterance(run, chunkIndex)
+        val result = if (pending == null) {
+            client.speak(chunks[chunkIndex], TextToSpeech.QUEUE_FLUSH, Bundle(), id)
+        } else {
+            val file = File(cacheDir, "parte-$run-$chunkIndex.wav")
+            chunkFiles.add(file)
+            client.synthesizeToFile(chunks[chunkIndex], Bundle(), file, id)
+        }
         if (result != TextToSpeech.SUCCESS) finished(id, false)
     }
 
     private fun finished(id: String?, ok: Boolean) = runOnUiThread {
-        if (id != null && id == activeId) {
-            activeId = null
-            keepScreenOn(false)
-            val audio = pending
-            pending = null
-            var message = if (ok) "Pronto." else "Falha ao gerar a voz."
-            if (audio != null) {
-                if (ok && store.file(audio).length() > 44) {
-                    message = runCatching { store.addAudio(audio); "Áudio guardado na aba Voices." }
-                        .getOrElse { "Erro ao guardar o áudio: ${it.message}" }
-                } else {
-                    store.file(audio).delete()
-                    message = "Falha ao gerar a voz."
-                }
-            }
-            say(message)
-            if (!isDestroyed) render()
+        val run = activeId
+        // Ignora avisos atrasados de uma geracao parada ou de uma parte anterior.
+        if (isDestroyed || run == null || id != utterance(run, chunkIndex)) return@runOnUiThread
+        val audio = pending
+        val partOk = ok && (audio == null || chunkFiles.last().length() > 44)
+        if (partOk && chunkIndex + 1 < chunks.size) {
+            chunkIndex++
+            say(progressMessage())
+            sendChunk()
+            return@runOnUiThread
         }
+        activeId = null
+        pending = null
+        keepScreenOn(false)
+        if (!partOk) {
+            clearParts()
+            say("Falha ao gerar a voz" +
+                if (chunks.size > 1) " na parte ${chunkIndex + 1} de ${chunks.size}." else ".")
+            render()
+        } else if (audio == null) {
+            say("Pronto.")
+            render()
+        } else {
+            saveAudio(audio)
+        }
+    }
+
+    private fun saveAudio(audio: SavedAudio) {
+        val files = chunkFiles.toList()
+        chunkFiles.clear()
+        joining = true
+        say("Juntando o áudio…")
+        render()
+        thread {
+            val joined = runCatching { WavJoiner.join(files, store.file(audio)) }
+            files.forEach { it.delete() }
+            runOnUiThread {
+                joining = false
+                val saved = joined.mapCatching { store.addAudio(audio) }
+                if (saved.isFailure) store.file(audio).delete()
+                say(if (saved.isSuccess) "Áudio guardado na aba Voices."
+                    else "Erro ao guardar o áudio: ${saved.exceptionOrNull()?.message}")
+                if (!isDestroyed) render()
+            }
+        }
+    }
+
+    private fun clearParts() {
+        chunkFiles.forEach { it.delete() }
+        chunkFiles.clear()
     }
 
     private fun stopSpeech() {
         activeId = null
         tts?.stop()
-        pending?.let { store.file(it).delete() }
         pending = null
+        clearParts()
         keepScreenOn(false)
         say("Parado.")
         render()
@@ -785,6 +849,19 @@ class BtxActivity : Activity() {
                 if (position in items.indices && position != selected.coerceAtLeast(0)) onPick(position)
             }
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+    }
+
+    /** Limita a altura do campo e deixa o texto longo rolar dentro dele. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun scrollInside(input: EditText, lines: Int) {
+        input.maxLines = lines
+        input.isVerticalScrollBarEnabled = true
+        input.setOnTouchListener { view, event ->
+            val canScroll = view.canScrollVertically(1) || view.canScrollVertically(-1)
+            view.parent.requestDisallowInterceptTouchEvent(
+                canScroll && event.actionMasked != MotionEvent.ACTION_UP)
+            false
         }
     }
 
@@ -861,7 +938,7 @@ class BtxActivity : Activity() {
 
     override fun onDestroy() {
         cancelDownload = true
-        pending?.let { store.file(it).delete() }
+        clearParts()
         tts?.shutdown()
         tts = null
         super.onDestroy()

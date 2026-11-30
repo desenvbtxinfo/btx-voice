@@ -36,12 +36,25 @@ jobs:
           curl --fail --location --retry 4 --retry-delay 5 -o base/app/src/main/assets/packs/portuguese.zip \
             https://github.com/The-unknown-Shadowman/PocketTTS-Android-Engine/releases/download/v0.5.5/PocketTTS-portuguese-FP32.zip
           echo "4d1891c5acb5d9ecb6d1a8c3e5f2d57ee730b9408715d66ab1a3d640dedc30e9  base/app/src/main/assets/packs/portuguese.zip" | sha256sum --check
+      - name: Assinatura fixa (opcional)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            mkdir -p "$HOME/.android"
+            echo "$KEYSTORE_B64" | base64 --decode > "$HOME/.android/debug.keystore"
+            echo "Usando a assinatura fixa."
+          else
+            echo "::warning::Sem assinatura fixa. Sera preciso desinstalar o app para atualizar."
+          fi
       - name: Compilar
         working-directory: base
         run: |
           bash scripts/prepare_android_native_deps.sh
           bash ./gradlew --no-daemon :app:assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk ../BTX-Voice.apk
+      - name: Mostrar a assinatura do APK
+        run: '"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs BTX-Voice.apk'
       - uses: actions/upload-artifact@v4
         with:
           name: BTX-Voice-apk
