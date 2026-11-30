@@ -1,0 +1,6 @@
+base/
+*.apk
+*.keystore
+*.jks
+__pycache__/
+.env
